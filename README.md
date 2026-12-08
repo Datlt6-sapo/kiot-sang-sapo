@@ -11,11 +11,25 @@ File lạ: ứng dụng tự tìm dòng tiêu đề và đoán cột. Cột nào
 | Danh sách hàng hóa | `San_pham_don_le`, `San_pham_quy_doi` |
 | Danh sách khách hàng | `Khach_hang_Sapo`, `Cong_no_khach_hang_Sapo` |
 
+## FnB (nhà hàng, quán)
+
+Thẻ **FnB** trên trang: thả ảnh menu, PDF hoặc dán chữ của menu. Ứng dụng tách tên món, giá theo size (S/M/L), danh mục, cho soát sửa rồi xuất `Sapo_FnB_Import_dd_mm_yyyy.xlsx` đúng 26 cột mẫu nhập mặt hàng Sapo FnB (món nhiều size: các size sau để trống tên món; `Thực đơn` = `Danh mục`). Mở thẳng thẻ FnB: thêm `#fnb` vào cuối link.
+
+## Skill cho Claude
+
+Thư mục `skills/`, tải trên trang ở cuối mỗi thẻ:
+
+| Thẻ | Skill |
+|---|---|
+| Bán lẻ | `kiotviet-sapo-split.zip`, `kiotviet-khach-hang-cong-no.zip` |
+| FnB | `sapo-fnb-import.zip` |
+
 ## Cấu trúc
 
 - `src/convert.js`: toàn bộ quy tắc chuyển đổi. Danh sách cột Sapo và các tên gọi cột quen thuộc nằm trong `SCHEMAS`, thêm tên gọi mới vào `aliases`.
 - `src/extract.js`: đọc bảng từ PDF (pdf.js) và ảnh (Tesseract): xoá đường kẻ, xoay thẳng ảnh, chia cột theo đường kẻ hoặc khoảng trống.
-- `src/app.html`: giao diện.
+- `src/menu.js`: đọc menu FnB (tên món, giá, size, danh mục) và ghi file 26 cột Sapo FnB.
+- `src/app.html`: giao diện, 2 thẻ Bán lẻ / FnB.
 - `assets/`: file mẫu nhập của Sapo và danh mục hành chính `dmhc_63tinh.csv`.
 - `vendor/`: SheetJS (đọc file) và ExcelJS (ghi vào mẫu, giữ định dạng).
 

@@ -133,16 +133,50 @@ th{position:sticky;top:0;background:var(--surface);font-weight:600;color:var(--m
 .steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .steps b{color:var(--ink);font-weight:600}
 footer{font-size:13px;color:var(--muted)}
+.tabs{margin-top:6px}
+.tabs button{padding:9px 18px;font-size:14.5px}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.panel{display:grid;gap:28px}
+.panel[hidden]{display:none}
+.lead{margin:0;max-width:66ch;color:var(--muted)}
+.skills{display:grid;gap:10px}
+.skills p{margin:0;font-size:13.5px}
+.skill{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.skill .name{font:600 14px var(--mono)}
+.skill .meta{font-size:13.5px;color:var(--muted);max-width:56ch}
+.paste{background:var(--surface)}
+.paste-body{display:grid;gap:10px;padding:0 12px 12px}
+.paste textarea,.menu input{font:14px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+.paste textarea{resize:vertical;font-family:var(--mono);font-size:13px}
+.paste textarea:focus-visible,.menu input:focus-visible,.bulk input:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.menu{max-height:520px;border:1px solid var(--line);border-radius:10px}
+.menu td{padding:4px 6px;vertical-align:middle}
+.menu input{padding:6px 8px;border-color:transparent;background:transparent}
+.menu input:hover{border-color:var(--line)}
+.menu td.c-price input{font-family:var(--mono);font-size:13px}
+.menu tr.nop td.c-price input{background:var(--warn-soft)}
+.menu tr.cat td{background:var(--sunk);font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 10px}
+.bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px}
+.bulk input{font:14px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:120px}
+
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="route"><span class="chip">KiotViet</span><span aria-hidden="true">→</span><span class="chip to">Sapo</span></div>
+    <div class="route"><span class="chip">KiotViet · Excel · PDF · ảnh</span><span aria-hidden="true">→</span><span class="chip to">Sapo</span></div>
     <h1>Kiot sang Sapo</h1>
-    <p>Thả file “Danh sách hàng hóa” hoặc “Danh sách khách hàng” xuất từ KiotViet, hoặc file Excel, PDF, ảnh chụp bảng từ phần mềm khác. Ứng dụng tự nhận loại file và cột, điền vào đúng file mẫu nhập của Sapo rồi tải về máy. Cột nào chưa chắc, ứng dụng hỏi bạn một lần rồi nhớ cho lần sau. Dữ liệu chỉ xử lý trên máy bạn, không gửi đi đâu.</p>
+    <p>Chuyển dữ liệu cửa hàng sang đúng file mẫu nhập của Sapo. Chọn loại cửa hàng bên dưới. Dữ liệu chỉ xử lý trên máy bạn, không gửi đi đâu.</p>
+    <div class="seg tabs" role="tablist" aria-label="Loại cửa hàng">
+      <button type="button" role="tab" id="tab-retail" aria-controls="panel-retail" aria-selected="true">Bán lẻ</button>
+      <button type="button" role="tab" id="tab-fnb" aria-controls="panel-fnb" aria-selected="false">FnB · Nhà hàng, quán</button>
+    </div>
   </header>
+
+  <div class="panel" id="panel-retail" role="tabpanel" aria-labelledby="tab-retail">
+  <p class="lead">Thả file “Danh sách hàng hóa” hoặc “Danh sách khách hàng” xuất từ KiotViet, hoặc file Excel, PDF, ảnh chụp bảng từ phần mềm khác. Ứng dụng tự nhận loại file và cột, điền vào đúng file mẫu nhập của Sapo rồi tải về máy. Cột nào chưa chắc, ứng dụng hỏi bạn một lần rồi nhớ cho lần sau.</p>
 
   <section style="display:grid;gap:10px">
     <div class="drop" id="drop">
@@ -190,11 +224,71 @@ footer{font-size:13px;color:var(--muted)}
   </section>
 
   <footer>Mỗi file sản phẩm là một chi nhánh. Có nhiều chi nhánh thì xuất và chuyển từng file.</footer>
+
+  <section class="skills">
+    <span class="label">Skill cho Claude · Bán lẻ</span>
+    <p class="muted">Muốn Claude làm thay? Tải skill về, vào Claude › Cài đặt › Skill › Tải lên, rồi chỉ cần gửi file KiotViet cho Claude.</p>
+    <div class="skill">
+      <div><div class="name">kiotviet-sapo-split</div><div class="meta">Tách “Danh sách hàng hóa” KiotViet thành file sản phẩm đơn lẻ và sản phẩm quy đổi của Sapo.</div></div>
+      <a class="btn ghost" href="https://datlt6-sapo.github.io/kiot-sang-sapo/skills/kiotviet-sapo-split.zip" download>Tải skill</a>
+    </div>
+    <div class="skill">
+      <div><div class="name">kiotviet-khach-hang-cong-no</div><div class="meta">Tách “Danh sách khách hàng” KiotViet thành file khách hàng và file công nợ của Sapo.</div></div>
+      <a class="btn ghost" href="https://datlt6-sapo.github.io/kiot-sang-sapo/skills/kiotviet-khach-hang-cong-no.zip" download>Tải skill</a>
+    </div>
+  </section>
+  </div>
+
+  <div class="panel" id="panel-fnb" role="tabpanel" aria-labelledby="tab-fnb" hidden>
+  <p class="lead">Thả ảnh chụp menu, file PDF, hoặc dán chữ của menu. Ứng dụng tách tên món, giá theo size, danh mục, cho bạn soát lại rồi xuất file Excel 26 cột đúng mẫu nhập mặt hàng của Sapo FnB.</p>
+
+  <section style="display:grid;gap:10px">
+    <div class="drop" id="fnb-drop">
+      <input type="file" id="fnb-file" accept=".pdf,.txt,image/*" aria-label="Chọn ảnh hoặc file menu">
+      <strong>Kéo thả ảnh menu vào đây</strong>
+      <span class="muted">Ảnh chụp, PDF hoặc file chữ (.txt)</span>
+      <span class="btn">Chọn file</span>
+    </div>
+    <details class="paste">
+      <summary>Hoặc dán chữ của menu</summary>
+      <div class="paste-body">
+        <textarea id="fnb-text" rows="9" spellcheck="false" placeholder="CÀ PHÊ&#10;Cà phê đen 20k&#10;Cà phê sữa S 25k M 30k&#10;&#10;TRÀ SỮA&#10;Trà sữa truyền thống 25.000đ / 30.000đ"></textarea>
+        <div class="actions"><span class="hint">Dòng viết HOA hoặc kết thúc bằng dấu “:” là tên danh mục. Nhiều size ghi “S 25k M 30k” hoặc “25k / 30k”.</span><button type="button" class="btn" id="fnb-parse">Đọc menu</button></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="fnb-results" aria-live="polite"></section>
+
+  <section style="display:grid;gap:12px">
+    <span class="label">File Sapo FnB được tạo</span>
+    <div class="outputs">
+      <div class="out">
+        <h3>Mặt hàng FnB <small>26 cột</small></h3>
+        <p>Điền <code>Tên mặt hàng</code>, <code>Tên giá</code>, <code>Giá bán tại nhà hàng</code>, <code>Đơn vị</code>, <code>Danh mục</code>. <code>Thực đơn</code> lấy giống hệt <code>Danh mục</code>. Các cột khác để trống.</p>
+      </div>
+      <div class="out">
+        <h3>Món nhiều size <small>S / M / L</small></h3>
+        <p>Dòng đầu có tên món và size S. Các size sau mỗi size một dòng, để trống tên món, chỉ điền <code>Tên giá</code> và giá. Món 1 giá ghi <code>Giá mặc định</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="skills">
+    <span class="label">Skill cho Claude · FnB</span>
+    <p class="muted">Ảnh menu nhiều màu, chữ nghệ thuật thì Claude đọc chuẩn hơn. Tải skill về, vào Claude › Cài đặt › Skill › Tải lên, rồi gửi ảnh menu cho Claude.</p>
+    <div class="skill">
+      <div><div class="name">sapo-fnb-import</div><div class="meta">Đọc menu từ ảnh, chữ hoặc PDF và tạo file Excel 26 cột để nhập mặt hàng vào Sapo FnB.</div></div>
+      <a class="btn ghost" href="https://datlt6-sapo.github.io/kiot-sang-sapo/skills/sapo-fnb-import.zip" download>Tải skill</a>
+    </div>
+  </section>
+  </div>
 </div>
 
 <script>/*__LIBS__*/</script>
 <script>/*__CONVERT__*/</script>
 <script>/*__EXTRACT__*/</script>
+<script>/*__MENU__*/</script>
 <script>
 const ASSETS = /*__ASSETS__*/;
 </script>
@@ -517,6 +611,159 @@ const ASSETS = /*__ASSETS__*/;
     if (auto.checked) {
       for (const o of outs) { save(o.buffer, o.filename); await wait(600); }
     }
+  }
+})();
+</script>
+<script>
+// ---------- Thẻ Bán lẻ / FnB ----------
+(function(){
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function show(id, focus) {
+    tabs.forEach((t) => {
+      const on = t.id === "tab-" + id;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+      if (on && focus) t.focus();
+    });
+    try { localStorage.setItem("kiot2sapo.tab", id); } catch (e) {}
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => show(t.id.slice(4)));
+    t.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      show(n.id.slice(4), true);
+    });
+  });
+  let start = location.hash.slice(1);
+  if (!["retail", "fnb"].includes(start)) { try { start = localStorage.getItem("kiot2sapo.tab") || "retail"; } catch (e) { start = "retail"; } }
+  show(["retail", "fnb"].includes(start) ? start : "retail");
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (["retail", "fnb"].includes(h)) show(h); });
+})();
+
+// ---------- FnB: menu -> file nhập Sapo FnB ----------
+(function(){
+  const $ = (s, el) => (el || document).querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmt = (n) => Number(n).toLocaleString("vi-VN");
+  const drop = $("#fnb-drop"), input = $("#fnb-file"), out = $("#fnb-results"), text = $("#fnb-text");
+  let imgUrl = null;
+
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) fromFile(e.dataTransfer.files[0]); });
+  input.addEventListener("change", () => { if (input.files[0]) fromFile(input.files[0]); input.value = ""; });
+  $("#fnb-parse").addEventListener("click", () => {
+    if (!text.value.trim()) { text.focus(); return; }
+    setImg(null);
+    review("Menu đã dán", SapoMenu.parseMenu(text.value), null);
+  });
+
+  function setImg(file) {
+    if (imgUrl) URL.revokeObjectURL(imgUrl);
+    imgUrl = file && KiotExtract.isImage(file) ? URL.createObjectURL(file) : null;
+  }
+  const head = (title, pill, sub) => `<div class="job-head"><div><h2>${title}</h2>${sub ? `<div class="muted" style="font-size:13.5px;margin-top:4px">${sub}</div>` : ""}</div>${pill}</div>`;
+
+  async function fromFile(file) {
+    out.innerHTML = `<article class="job">${head("Đang đọc menu…", `<span class="pill run">Đang xử lý</span>`, esc(file.name))}</article>`;
+    const setMsg = (m) => { const h = out.querySelector("h2"); if (h) h.textContent = m; };
+    let res;
+    try { res = await KiotExtract.textFromFile(file, setMsg); }
+    catch (err) {
+      out.innerHTML = `<article class="job">${head("Chưa đọc được menu", `<span class="pill bad">Lỗi</span>`, esc(file.name))}<div class="job-body"><p class="err">${esc(err.message || err)}</p></div></article>`;
+      return;
+    }
+    // Đưa chữ đã đọc vào ô dán để người dùng sửa và đọc lại nếu cần
+    text.value = res.lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    setImg(file);
+    review(file.name, SapoMenu.parseMenu(res.lines), res.method);
+  }
+
+  function review(source, items, method) {
+    const card = document.createElement("article");
+    card.className = "job";
+    out.innerHTML = "";
+    out.appendChild(card);
+    const isOcr = method === "ocr";
+
+    const rowHtml = (it) => `<tr>
+      <td><input data-k="name" value="${esc(it.name)}" aria-label="Tên món"></td>
+      <td class="c-price" style="width:260px"><input data-k="price" value="${esc(it.price)}" placeholder="Chưa có giá" aria-label="Giá"></td>
+      <td style="width:110px"><input data-k="unit" value="${esc(it.unit)}" placeholder="Ly, Phần…" aria-label="Đơn vị"></td>
+      <td style="width:170px"><input data-k="category" value="${esc(it.category)}" aria-label="Danh mục"></td>
+      <td style="width:36px"><button type="button" class="x" title="Bỏ món này" aria-label="Bỏ món">×</button></td>
+    </tr>`;
+
+    card.innerHTML = head("Soát lại menu", `<span class="pill warn">Cần bạn soát</span>`, `${esc(source)} · <span class="num" data-count></span>`) + `
+      <div class="job-body">
+        <p style="margin:0">${isOcr ? "Chữ đọc từ ảnh có thể sai, nhất là ảnh nhiều màu hay chữ nghệ thuật. Đối chiếu với ảnh gốc, bấm vào ô để sửa. Sai nhiều thì sửa trong ô “dán chữ của menu” rồi bấm Đọc menu, hoặc dùng skill cho Claude ở cuối trang." : "Bấm vào ô để sửa. Ô giá tô vàng là món chưa có giá."} Nhiều size ghi <code>S 25000 / M 30000 / L 35000</code>.</p>
+        ${imgUrl ? `<details><summary>Xem ảnh gốc</summary><div class="imgwrap"><img src="${imgUrl}" alt="Ảnh menu gốc"></div></details>` : ""}
+        <div class="bulk">
+          <label for="fnb-unit">Đơn vị cho các món chưa có:</label><input id="fnb-unit" placeholder="Ly"><button type="button" class="btn ghost" data-act="unit">Áp dụng</button>
+          <label style="display:inline-flex;gap:8px;align-items:center;margin-left:8px;cursor:pointer"><input type="checkbox" data-act="prefix" style="width:16px;height:16px;accent-color:var(--accent)"> Thêm tên danh mục vào trước tên món khi xuất</label>
+        </div>
+        <div class="tablewrap menu"><table>
+          <thead><tr><th>Tên món</th><th>Giá</th><th>Đơn vị</th><th>Danh mục</th><th></th></tr></thead>
+          <tbody>${items.map(rowHtml).join("")}</tbody>
+        </table></div>
+        <div class="actions">
+          <button type="button" class="btn ghost" data-act="add">+ Thêm món</button>
+          <div class="btns"><button type="button" class="btn ghost" data-act="cancel">Bỏ</button><button type="button" class="btn" data-act="go">Tải file Sapo FnB</button></div>
+        </div>
+        <ul class="checks" data-checks></ul>
+      </div>`;
+
+    const tbody = card.querySelector("tbody");
+    const read = () => [...tbody.querySelectorAll("tr")].map((tr) => {
+      const o = {}; tr.querySelectorAll("input").forEach((i) => (o[i.dataset.k] = i.value.trim())); return o;
+    }).filter((o) => o.name);
+    const refresh = () => {
+      tbody.querySelectorAll("tr").forEach((tr) => tr.classList.toggle("nop", !tr.querySelector('[data-k="price"]').value.trim()));
+      const list = read(), cats = new Set(list.map((o) => o.category).filter(Boolean));
+      card.querySelector("[data-count]").textContent = `${fmt(list.length)} món · ${fmt(cats.size)} danh mục`;
+    };
+    const wire = (tr) => {
+      tr.querySelector(".x").addEventListener("click", () => { tr.remove(); refresh(); });
+      tr.querySelectorAll("input").forEach((i) => i.addEventListener("input", refresh));
+    };
+    tbody.querySelectorAll("tr").forEach(wire);
+    refresh();
+
+    card.querySelector('[data-act="add"]').addEventListener("click", () => {
+      const last = read().slice(-1)[0];
+      tbody.insertAdjacentHTML("beforeend", rowHtml({ name: "", price: "", unit: last ? last.unit : "", category: last ? last.category : "" }));
+      const tr = tbody.lastElementChild; wire(tr); tr.querySelector("input").focus(); refresh();
+    });
+    card.querySelector('[data-act="unit"]').addEventListener("click", () => {
+      const u = card.querySelector("#fnb-unit").value.trim(); if (!u) return;
+      tbody.querySelectorAll('[data-k="unit"]').forEach((i) => { if (!i.value.trim()) i.value = u; });
+    });
+    card.querySelector('[data-act="cancel"]').addEventListener("click", () => { setImg(null); out.innerHTML = ""; });
+    card.querySelector('[data-act="go"]').addEventListener("click", async () => {
+      let list = read();
+      if (!list.length) return;
+      if (card.querySelector('[data-act="prefix"]').checked) {
+        list = list.map((o) => {
+          const c = o.category, low = (s) => s.toLocaleLowerCase("vi");
+          return c && !low(o.name).startsWith(low(c)) ? { ...o, name: `${c} ${o.name.charAt(0).toLocaleLowerCase("vi")}${o.name.slice(1)}` } : o;
+        });
+      }
+      const res = await SapoMenu.toXlsx(ExcelJS, list);
+      const d = new Date(), p = (n) => String(n).padStart(2, "0");
+      const filename = `Sapo_FnB_Import_${p(d.getDate())}_${p(d.getMonth() + 1)}_${d.getFullYear()}.xlsx`;
+      const url = URL.createObjectURL(new Blob([res.buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      const noPrice = list.filter((o) => !o.price).length;
+      card.querySelector(".job-head .pill").outerHTML = `<span class="pill ok">Đã tải file</span>`;
+      card.querySelector("[data-checks]").innerHTML =
+        `<li><span class="mark ok">✓</span><span>Đã tạo ${esc(filename)}: ${fmt(list.length)} món, ${fmt(res.rows)} dòng.</span></li>`
+        + (noPrice ? `<li><span class="mark warn">!</span><span>${fmt(noPrice)} món chưa có giá. Điền giá trong file trước khi nhập vào Sapo.</span></li>` : "")
+        + res.issues.map((w) => `<li><span class="mark warn">i</span><span>${esc(w)}</span></li>`).join("");
+    });
   }
 })();
 </script>

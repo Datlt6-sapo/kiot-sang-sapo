@@ -18,6 +18,7 @@ const html = r("src/app.html").toString()
   .replace("/*__LIBS__*/", () => libs)
   .replace("/*__CONVERT__*/", () => inline(r("src/convert.js").toString()))
   .replace("/*__EXTRACT__*/", () => inline(r("src/extract.js").toString()))
+  .replace("/*__MENU__*/", () => inline(r("src/menu.js").toString()))
   .replace("/*__ASSETS__*/", () => JSON.stringify(assets));
 
 // "Kiot sang Sapo.html" để mở trên máy, "index.html" cho GitHub Pages

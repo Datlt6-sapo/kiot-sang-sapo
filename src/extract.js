@@ -550,8 +550,72 @@
     return { method: "ocr", pages: 1, ...buildTable(words, headerScore, vlines, hlines) };
   }
 
+  // =====================================================================
+  // Đọc chữ thô theo dòng (dùng cho menu FnB: không cần dựng bảng)
+  // =====================================================================
+  async function ocrText(cv, label, onProgress) {
+    const worker = await getWorker();
+    progressCb = (msg) => onProgress && onProgress(`${label ? label + " · " : ""}${msg}`);
+    await worker.setParameters({ tessedit_pageseg_mode: "3" }); // theo khối: giữ được menu chia nhiều cột
+    const { data } = await worker.recognize(cv);
+    progressCb = null;
+    return (data.text || "").split(/\r?\n/);
+  }
+
+  function wordsToLines(words) {
+    const sorted = [...words].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    const lines = [];
+    for (const w of sorted) {
+      const h = Math.max(1, w.y1 - w.y0);
+      const ln = lines.find((l) => Math.abs((l.y0 + l.y1) / 2 - (w.y0 + w.y1) / 2) < h * 0.5);
+      if (ln) { ln.items.push(w); ln.y0 = Math.min(ln.y0, w.y0); ln.y1 = Math.max(ln.y1, w.y1); }
+      else lines.push({ y0: w.y0, y1: w.y1, items: [w] });
+    }
+    return lines.sort((a, b) => a.y0 - b.y0).map((l) => {
+      const its = l.items.sort((a, b) => a.x0 - b.x0);
+      let out = "";
+      its.forEach((w, i) => {
+        if (i) out += w.x0 - its[i - 1].x1 > (w.y1 - w.y0) * 2 ? "   " : " "; // khoảng trống rộng = cột khác
+        out += w.text;
+      });
+      return out;
+    });
+  }
+
+  async function textFromFile(file, onProgress) {
+    if (isPdf(file)) {
+      const pdf = await loadPdf(new Uint8Array(await file.arrayBuffer()));
+      const words = await pdfTextWords(pdf, onProgress);
+      if (words.reduce((s, w) => s + w.text.length, 0) >= 30) return { method: "pdf", lines: wordsToLines(words) };
+      const lines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const vp = page.getViewport({ scale: 2 });
+        const raw = document.createElement("canvas");
+        raw.width = vp.width; raw.height = vp.height;
+        await page.render({ canvasContext: raw.getContext("2d"), viewport: vp }).promise;
+        const { cv } = toCanvas(raw, raw.width, raw.height);
+        lines.push(...(await ocrText(cv, `Trang ${p}/${pdf.numPages}`, onProgress)));
+      }
+      return { method: "ocr", lines };
+    }
+    if (isImage(file)) {
+      onProgress && onProgress("Đang mở ảnh…");
+      const img = await loadImage(file);
+      // Menu nhiều màu: không xoá đường kẻ/xoay, chỉ phóng to ảnh nhỏ
+      const scale = img.width < 1200 ? Math.min(2.5, 1800 / Math.max(img.width, 1)) : 1;
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      return { method: "ocr", lines: await ocrText(cv, "", onProgress) };
+    }
+    return { method: "text", lines: (await file.text()).split(/\r?\n/) };
+  }
+
   const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf";
   const isImage = (f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|bmp|gif|heic|heif)$/i.test(f.name);
 
-  root.KiotExtract = { fromPdf, fromImage, isPdf, isImage, buildTable, _toCanvas: toCanvas };
+  root.KiotExtract = { fromPdf, fromImage, textFromFile, isPdf, isImage, buildTable, _toCanvas: toCanvas };
 })(typeof window !== "undefined" ? window : globalThis);
