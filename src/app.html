@@ -164,6 +164,7 @@ footer{font-size:13px;color:var(--muted)}
 .menu input:hover{border-color:var(--line)}
 .menu td.c-price input{font-family:var(--mono);font-size:13px}
 .menu tr.nop td.c-price input{background:var(--warn-soft)}
+.menu tr.low input[data-k="name"]{background:var(--warn-soft)}
 .menu tr.cat td{background:var(--sunk);font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 10px}
 .bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .bulk input{font:14px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:120px}
@@ -684,10 +685,16 @@ const ASSETS = /*__ASSETS__*/;
       out.innerHTML = `<article class="job">${head("Chưa đọc được menu", `<span class="pill bad">Lỗi</span>`, esc(file.name))}<div class="job-body"><p class="err">${esc(err.message || err)}</p></div></article>`;
       return;
     }
-    // Đưa chữ đã đọc vào ô dán để người dùng sửa và đọc lại nếu cần
-    text.value = res.lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    const items = res.words ? SapoMenu.fromOcrWords(res.words) : SapoMenu.parseMenu(res.lines);
+    // Đưa kết quả vào ô dán (danh mục viết HOA) để người dùng sửa rồi bấm Đọc menu lại nếu cần
+    let last = null;
+    text.value = items.map((it) => {
+      const head = it.category !== last ? `${last === null ? "" : "\n"}${(it.category || "CHƯA RÕ DANH MỤC").toLocaleUpperCase("vi")}\n` : "";
+      last = it.category;
+      return head + it.name + (it.price ? " " + it.price : "");
+    }).join("\n");
     setImg(file);
-    review(file.name, SapoMenu.parseMenu(res.lines), res.method);
+    review(file.name, items, res.method);
   }
 
   function review(source, items, method) {
@@ -697,7 +704,7 @@ const ASSETS = /*__ASSETS__*/;
     out.appendChild(card);
     const isOcr = method === "ocr";
 
-    const rowHtml = (it) => `<tr>
+    const rowHtml = (it) => `<tr${it.low ? ' class="low" title="Máy đọc không chắc, kiểm tra lại"' : ""}>
       <td><input data-k="name" value="${esc(it.name)}" aria-label="Tên món"></td>
       <td class="c-price" style="width:260px"><input data-k="price" value="${esc(it.price)}" placeholder="Chưa có giá" aria-label="Giá"></td>
       <td style="width:110px"><input data-k="unit" value="${esc(it.unit)}" placeholder="Ly, Phần…" aria-label="Đơn vị"></td>
@@ -707,7 +714,7 @@ const ASSETS = /*__ASSETS__*/;
 
     card.innerHTML = head("Soát lại menu", `<span class="pill warn">Cần bạn soát</span>`, `${esc(source)} · <span class="num" data-count></span>`) + `
       <div class="job-body">
-        <p style="margin:0">${isOcr ? "Chữ đọc từ ảnh có thể sai, nhất là ảnh nhiều màu hay chữ nghệ thuật. Đối chiếu với ảnh gốc, bấm vào ô để sửa. Sai nhiều thì sửa trong ô “dán chữ của menu” rồi bấm Đọc menu, hoặc dùng skill cho Claude ở cuối trang." : "Bấm vào ô để sửa. Ô giá tô vàng là món chưa có giá."} Nhiều size ghi <code>S 25000 / M 30000 / L 35000</code>.</p>
+        <p style="margin:0">${isOcr ? "Chữ đọc từ ảnh có thể sai, nhất là ảnh nhiều màu hay chữ nghệ thuật. Đã tự bỏ chữ rác và hình vẽ. Tên món tô vàng là chỗ máy đọc không chắc; danh mục đọc không ra thì để trống, bạn điền thêm. Đối chiếu với ảnh gốc, bấm vào ô để sửa. Sai nhiều thì sửa trong ô “dán chữ của menu” rồi bấm Đọc menu, hoặc dùng skill cho Claude ở cuối trang." : "Bấm vào ô để sửa. Ô giá tô vàng là món chưa có giá."} Nhiều size ghi <code>S 25000 / M 30000 / L 35000</code>.</p>
         ${imgUrl ? `<details><summary>Xem ảnh gốc</summary><div class="imgwrap"><img src="${imgUrl}" alt="Ảnh menu gốc"></div></details>` : ""}
         <div class="bulk">
           <label for="fnb-unit">Đơn vị cho các món chưa có:</label><input id="fnb-unit" placeholder="Ly"><button type="button" class="btn ghost" data-act="unit">Áp dụng</button>

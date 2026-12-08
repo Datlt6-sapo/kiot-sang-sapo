@@ -164,6 +164,7 @@ footer{font-size:13px;color:var(--muted)}
 .menu input:hover{border-color:var(--line)}
 .menu td.c-price input{font-family:var(--mono);font-size:13px}
 .menu tr.nop td.c-price input{background:var(--warn-soft)}
+.menu tr.low input[data-k="name"]{background:var(--warn-soft)}
 .menu tr.cat td{background:var(--sunk);font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 10px}
 .bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px}
 .bulk input{font:14px var(--sans);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:120px}
@@ -1505,13 +1506,36 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // =====================================================================
   // Đọc chữ thô theo dòng (dùng cho menu FnB: không cần dựng bảng)
   // =====================================================================
-  async function ocrText(cv, label, onProgress) {
+  // Menu: 1 lượt PSM 11 (mẩu chữ rời) trả về từng chữ có toạ độ, độ tin cậy
+  async function ocrWords(cv, yOffset, label, onProgress) {
     const worker = await getWorker();
     progressCb = (msg) => onProgress && onProgress(`${label ? label + " · " : ""}${msg}`);
-    await worker.setParameters({ tessedit_pageseg_mode: "3" }); // theo khối: giữ được menu chia nhiều cột
+    await worker.setParameters({ tessedit_pageseg_mode: "11" });
     const { data } = await worker.recognize(cv);
     progressCb = null;
-    return (data.text || "").split(/\r?\n/);
+    return (data.words || []).map((w) => ({ text: w.text, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0 + yOffset, y1: w.bbox.y1 + yOffset, conf: Math.round(w.confidence) }));
+  }
+
+  // Menu nhiều màu: chuyển xám, kéo giãn tương phản, chữ đậm thành đen, nền màu nhạt thành trắng
+  function menuCanvas(img, w, h) {
+    const scale = w < 1400 ? Math.min(2.5, 1900 / Math.max(w, 1)) : 1;
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
+    const hist = new Uint32Array(256), g = new Uint8Array(p.length / 4);
+    for (let i = 0, j = 0; i < p.length; i += 4, j++) { g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); hist[g[j]]++; }
+    const pct = (q) => { let c = 0; const t = g.length * q; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= t) return v; } return 255; };
+    const lo = pct(0.02), hi = Math.max(lo + 1, pct(0.98));
+    for (let i = 0, j = 0; i < p.length; i += 4, j++) {
+      const v0 = ((g[j] - lo) * 255) / (hi - lo);
+      const v = v0 < 110 ? 0 : v0 > 170 ? 255 : ((v0 - 110) * 255) / 60;
+      p[i] = p[i + 1] = p[i + 2] = v;
+    }
+    ctx.putImageData(d, 0, 0);
+    return cv;
   }
 
   function wordsToLines(words) {
@@ -1539,29 +1563,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const pdf = await loadPdf(new Uint8Array(await file.arrayBuffer()));
       const words = await pdfTextWords(pdf, onProgress);
       if (words.reduce((s, w) => s + w.text.length, 0) >= 30) return { method: "pdf", lines: wordsToLines(words) };
-      const lines = [];
+      words.length = 0;
+      let offset = 0;
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const vp = page.getViewport({ scale: 2 });
         const raw = document.createElement("canvas");
         raw.width = vp.width; raw.height = vp.height;
         await page.render({ canvasContext: raw.getContext("2d"), viewport: vp }).promise;
-        const { cv } = toCanvas(raw, raw.width, raw.height);
-        lines.push(...(await ocrText(cv, `Trang ${p}/${pdf.numPages}`, onProgress)));
+        const cv = menuCanvas(raw, raw.width, raw.height);
+        words.push(...(await ocrWords(cv, offset, `Trang ${p}/${pdf.numPages}`, onProgress)));
+        offset += cv.height + 60;
       }
-      return { method: "ocr", lines };
+      return { method: "ocr", words };
     }
     if (isImage(file)) {
       onProgress && onProgress("Đang mở ảnh…");
       const img = await loadImage(file);
-      // Menu nhiều màu: không xoá đường kẻ/xoay, chỉ phóng to ảnh nhỏ
-      const scale = img.width < 1200 ? Math.min(2.5, 1800 / Math.max(img.width, 1)) : 1;
-      const cv = document.createElement("canvas");
-      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
-      const ctx = cv.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
-      return { method: "ocr", lines: await ocrText(cv, "", onProgress) };
+      return { method: "ocr", words: await ocrWords(menuCanvas(img, img.width, img.height), 0, "", onProgress) };
     }
     return { method: "text", lines: (await file.text()).split(/\r?\n/) };
   }
@@ -1682,7 +1701,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const { name, prices } = splitLine(part.replace(/^#+\s*/, "").replace(/^\[|\]$/g, ""));
         if (!name) continue;
         const isHeader = !prices.length && !bullet && (headerMark || (isUpper(name) && name.length <= 40));
-        if (isHeader) { category = titleCase(name.replace(/:$/, "")); continue; }
+        if (isHeader) { category = titleCase(name.replace(/:$/, "")); if (category === "Chưa Rõ Danh Mục") category = ""; continue; }
         items.push({ name, price: prices.map((p) => (p.size === DEFAULT_SIZE ? String(p.price) : `${p.size} ${p.price}`)).join(" / "), unit: opts.unit || "", category });
       }
     }
@@ -1715,6 +1734,101 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return { rows, issues };
   }
 
+
+  // =====================================================================
+  // Chữ đọc từ ảnh (có toạ độ, độ tin cậy) -> danh sách món
+  // words: [{text, x0, x1, y0, y1, conf}]
+  // =====================================================================
+  const VI = "a-zA-ZàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ";
+  const OK_CHARS = new RegExp(`[^${VI}0-9()+\\-–/.,:%&']`, "g");
+  const BULLET_TOK = /^[s*°+•·«».|:\-–—_¬~=>,;'"`^]+$/;
+
+  function fromOcrWords(words, opts) {
+    opts = opts || {};
+    const ws = [];
+    for (const w of words) {
+      const raw = String(w.text || "").trim();
+      if (!raw) continue;
+      const bullet = BULLET_TOK.test(raw);
+      const text = bullet ? "" : raw.replace(OK_CHARS, "");
+      const letters = (text.match(/\p{L}/gu) || []).length;
+      if (!bullet) {
+        if (!/[\p{L}\p{N}]/u.test(text)) continue;
+        if (w.conf < 40 && letters <= 3) continue; // mẩu ngắn máy không chắc: thường là rác từ hình vẽ
+        if (w.conf < 20) continue;
+      }
+      ws.push({ ...w, text, text0: raw, bullet, letters });
+    }
+    const hs = ws.filter((w) => !w.bullet).map((w) => w.y1 - w.y0).sort((a, b) => a - b);
+    const h = hs.length ? hs[Math.floor(hs.length / 2)] : 20;
+
+    // Gom thành dòng theo toạ độ y
+    const lines = [];
+    for (const w of [...ws].sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1))) {
+      const cy = (w.y0 + w.y1) / 2;
+      const ln = lines.find((l) => Math.abs(l.cy - cy) < h * 0.55);
+      if (ln) { ln.items.push(w); ln.cy = (ln.cy * (ln.items.length - 1) + cy) / ln.items.length; }
+      else lines.push({ cy, items: [w] });
+    }
+    lines.sort((a, b) => a.cy - b.cy);
+
+    // Trong 1 dòng: tách món ở chỗ có ký hiệu đầu dòng hoặc khoảng trống rộng (menu nhiều cột)
+    const segs = [];
+    for (const ln of lines) {
+      const its = ln.items.sort((a, b) => a.x0 - b.x0);
+      let cur = null;
+      its.forEach((w, i) => {
+        const gap = i ? w.x0 - its[i - 1].x1 : Infinity;
+        const next = its[i + 1];
+        // "+" "-" nằm sát chữ hai bên là một phần tên ("Khoai môn + sốt", "Cà Rốt - Dứa"), không phải đầu dòng
+        if (w.bullet && /^[+\-–]$/.test(w.text0) && cur && cur.words.length && gap < h * 0.9 && next && !next.bullet && next.x0 - w.x1 < h * 0.9) {
+          cur.words.push({ ...w, text: w.text0, bullet: false, letters: 0 });
+          return;
+        }
+        if (w.bullet || gap > h * 1.6 || !cur) { if (cur && cur.words.length) segs.push(cur); cur = { words: [] , y: ln.cy }; }
+        if (!w.bullet) cur.words.push(w);
+      });
+      if (cur && cur.words.length) segs.push(cur);
+    }
+
+    const items = [], headers = [];
+    const W = Math.max(1, ...ws.map((w) => w.x1));
+    for (const sg of segs) {
+      let text = sg.words.map((w) => w.text).join(" ");
+      text = text.replace(/^[-s.,:+]+\s*(?=\p{Lu})/u, "").replace(/\s*[+\-–]\s*$/, "").replace(/(^|\s)s(?=\p{Lu})/gu, "$1").replace(/[.,:\-–]+$/, "").replace(/\s{2,}/g, " ").trim();
+      const letters = (text.match(/\p{L}/gu) || []).length;
+      const lw = sg.words.filter((w) => w.letters);
+      const conf = lw.length ? lw.reduce((s, w) => s + w.conf * w.letters, 0) / lw.reduce((s, w) => s + w.letters, 0) : 0;
+      if (letters < 3 || conf < 45) continue; // rác: quá ngắn hoặc máy không chắc
+      if (lw.length === 1 && letters <= 3 && conf < 80) continue;
+      const { name, prices } = splitLine(text);
+      if (!name) continue;
+      const x0 = sg.words[0].x0;
+      const ups = (name.match(/\p{Lu}/gu) || []).length;
+      if (prices.length === 0 && !isUpper(name) && letters > 8 && ups / letters > 0.6) continue; // khẩu hiệu in hoa đọc lỗi
+      if (!prices.length && isUpper(name)) {
+        // Chữ in hoa không có giá: tên danh mục nếu đọc chắc, còn lại là khẩu hiệu/tiêu đề đọc lỗi -> bỏ
+        if (letters >= 4 && name.length <= 30 && conf >= 60) headers.push({ name: titleCase(name), x0, y: sg.y });
+        continue;
+      }
+      items.push({
+        name,
+        price: prices.map((p) => (p.size === DEFAULT_SIZE ? String(p.price) : `${p.size} ${p.price}`)).join(" / "),
+        unit: opts.unit || "",
+        category: opts.category || "",
+        low: conf < 75 || /\p{Ll}\p{Lu}/u.test(name),
+        x0, y: sg.y,
+      });
+    }
+    // Menu chia ô nhiều cột: món thuộc danh mục gần nhất phía trên, cùng cột
+    for (const it of items) {
+      const hd = headers.filter((hh) => hh.y < it.y && it.y - hh.y < h * 9 && Math.abs(hh.x0 - it.x0) < W * 0.25).sort((a, b) => b.y - a.y)[0];
+      if (hd) it.category = hd.name;
+      delete it.x0; delete it.y;
+    }
+    return items;
+  }
+
   async function toXlsx(ExcelJS, items) {
     const { rows, issues } = buildRows(items);
     const wb = new ExcelJS.Workbook();
@@ -1732,7 +1846,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return { buffer: await wb.xlsx.writeBuffer(), rows: rows.length, issues };
   }
 
-  const api = { COLUMNS, DEFAULT_SIZE, parseMenu, parsePrices, splitLine, buildRows, toXlsx, toNumber };
+  const api = { COLUMNS, DEFAULT_SIZE, parseMenu, fromOcrWords, parsePrices, splitLine, buildRows, toXlsx, toNumber };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SapoMenu = api;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -2124,10 +2238,16 @@ const ASSETS = {"donLe":"UEsDBBQABgAIAAAAIQDiq7yQmQEAAKIGAAATAAgCW0NvbnRlbnRfVHl
       out.innerHTML = `<article class="job">${head("Chưa đọc được menu", `<span class="pill bad">Lỗi</span>`, esc(file.name))}<div class="job-body"><p class="err">${esc(err.message || err)}</p></div></article>`;
       return;
     }
-    // Đưa chữ đã đọc vào ô dán để người dùng sửa và đọc lại nếu cần
-    text.value = res.lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    const items = res.words ? SapoMenu.fromOcrWords(res.words) : SapoMenu.parseMenu(res.lines);
+    // Đưa kết quả vào ô dán (danh mục viết HOA) để người dùng sửa rồi bấm Đọc menu lại nếu cần
+    let last = null;
+    text.value = items.map((it) => {
+      const head = it.category !== last ? `${last === null ? "" : "\n"}${(it.category || "CHƯA RÕ DANH MỤC").toLocaleUpperCase("vi")}\n` : "";
+      last = it.category;
+      return head + it.name + (it.price ? " " + it.price : "");
+    }).join("\n");
     setImg(file);
-    review(file.name, SapoMenu.parseMenu(res.lines), res.method);
+    review(file.name, items, res.method);
   }
 
   function review(source, items, method) {
@@ -2137,7 +2257,7 @@ const ASSETS = {"donLe":"UEsDBBQABgAIAAAAIQDiq7yQmQEAAKIGAAATAAgCW0NvbnRlbnRfVHl
     out.appendChild(card);
     const isOcr = method === "ocr";
 
-    const rowHtml = (it) => `<tr>
+    const rowHtml = (it) => `<tr${it.low ? ' class="low" title="Máy đọc không chắc, kiểm tra lại"' : ""}>
       <td><input data-k="name" value="${esc(it.name)}" aria-label="Tên món"></td>
       <td class="c-price" style="width:260px"><input data-k="price" value="${esc(it.price)}" placeholder="Chưa có giá" aria-label="Giá"></td>
       <td style="width:110px"><input data-k="unit" value="${esc(it.unit)}" placeholder="Ly, Phần…" aria-label="Đơn vị"></td>
@@ -2147,7 +2267,7 @@ const ASSETS = {"donLe":"UEsDBBQABgAIAAAAIQDiq7yQmQEAAKIGAAATAAgCW0NvbnRlbnRfVHl
 
     card.innerHTML = head("Soát lại menu", `<span class="pill warn">Cần bạn soát</span>`, `${esc(source)} · <span class="num" data-count></span>`) + `
       <div class="job-body">
-        <p style="margin:0">${isOcr ? "Chữ đọc từ ảnh có thể sai, nhất là ảnh nhiều màu hay chữ nghệ thuật. Đối chiếu với ảnh gốc, bấm vào ô để sửa. Sai nhiều thì sửa trong ô “dán chữ của menu” rồi bấm Đọc menu, hoặc dùng skill cho Claude ở cuối trang." : "Bấm vào ô để sửa. Ô giá tô vàng là món chưa có giá."} Nhiều size ghi <code>S 25000 / M 30000 / L 35000</code>.</p>
+        <p style="margin:0">${isOcr ? "Chữ đọc từ ảnh có thể sai, nhất là ảnh nhiều màu hay chữ nghệ thuật. Đã tự bỏ chữ rác và hình vẽ. Tên món tô vàng là chỗ máy đọc không chắc; danh mục đọc không ra thì để trống, bạn điền thêm. Đối chiếu với ảnh gốc, bấm vào ô để sửa. Sai nhiều thì sửa trong ô “dán chữ của menu” rồi bấm Đọc menu, hoặc dùng skill cho Claude ở cuối trang." : "Bấm vào ô để sửa. Ô giá tô vàng là món chưa có giá."} Nhiều size ghi <code>S 25000 / M 30000 / L 35000</code>.</p>
         ${imgUrl ? `<details><summary>Xem ảnh gốc</summary><div class="imgwrap"><img src="${imgUrl}" alt="Ảnh menu gốc"></div></details>` : ""}
         <div class="bulk">
           <label for="fnb-unit">Đơn vị cho các món chưa có:</label><input id="fnb-unit" placeholder="Ly"><button type="button" class="btn ghost" data-act="unit">Áp dụng</button>

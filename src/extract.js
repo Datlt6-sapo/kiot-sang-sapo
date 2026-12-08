@@ -553,13 +553,36 @@
   // =====================================================================
   // Đọc chữ thô theo dòng (dùng cho menu FnB: không cần dựng bảng)
   // =====================================================================
-  async function ocrText(cv, label, onProgress) {
+  // Menu: 1 lượt PSM 11 (mẩu chữ rời) trả về từng chữ có toạ độ, độ tin cậy
+  async function ocrWords(cv, yOffset, label, onProgress) {
     const worker = await getWorker();
     progressCb = (msg) => onProgress && onProgress(`${label ? label + " · " : ""}${msg}`);
-    await worker.setParameters({ tessedit_pageseg_mode: "3" }); // theo khối: giữ được menu chia nhiều cột
+    await worker.setParameters({ tessedit_pageseg_mode: "11" });
     const { data } = await worker.recognize(cv);
     progressCb = null;
-    return (data.text || "").split(/\r?\n/);
+    return (data.words || []).map((w) => ({ text: w.text, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0 + yOffset, y1: w.bbox.y1 + yOffset, conf: Math.round(w.confidence) }));
+  }
+
+  // Menu nhiều màu: chuyển xám, kéo giãn tương phản, chữ đậm thành đen, nền màu nhạt thành trắng
+  function menuCanvas(img, w, h) {
+    const scale = w < 1400 ? Math.min(2.5, 1900 / Math.max(w, 1)) : 1;
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
+    const hist = new Uint32Array(256), g = new Uint8Array(p.length / 4);
+    for (let i = 0, j = 0; i < p.length; i += 4, j++) { g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); hist[g[j]]++; }
+    const pct = (q) => { let c = 0; const t = g.length * q; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= t) return v; } return 255; };
+    const lo = pct(0.02), hi = Math.max(lo + 1, pct(0.98));
+    for (let i = 0, j = 0; i < p.length; i += 4, j++) {
+      const v0 = ((g[j] - lo) * 255) / (hi - lo);
+      const v = v0 < 110 ? 0 : v0 > 170 ? 255 : ((v0 - 110) * 255) / 60;
+      p[i] = p[i + 1] = p[i + 2] = v;
+    }
+    ctx.putImageData(d, 0, 0);
+    return cv;
   }
 
   function wordsToLines(words) {
@@ -587,29 +610,24 @@
       const pdf = await loadPdf(new Uint8Array(await file.arrayBuffer()));
       const words = await pdfTextWords(pdf, onProgress);
       if (words.reduce((s, w) => s + w.text.length, 0) >= 30) return { method: "pdf", lines: wordsToLines(words) };
-      const lines = [];
+      words.length = 0;
+      let offset = 0;
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const vp = page.getViewport({ scale: 2 });
         const raw = document.createElement("canvas");
         raw.width = vp.width; raw.height = vp.height;
         await page.render({ canvasContext: raw.getContext("2d"), viewport: vp }).promise;
-        const { cv } = toCanvas(raw, raw.width, raw.height);
-        lines.push(...(await ocrText(cv, `Trang ${p}/${pdf.numPages}`, onProgress)));
+        const cv = menuCanvas(raw, raw.width, raw.height);
+        words.push(...(await ocrWords(cv, offset, `Trang ${p}/${pdf.numPages}`, onProgress)));
+        offset += cv.height + 60;
       }
-      return { method: "ocr", lines };
+      return { method: "ocr", words };
     }
     if (isImage(file)) {
       onProgress && onProgress("Đang mở ảnh…");
       const img = await loadImage(file);
-      // Menu nhiều màu: không xoá đường kẻ/xoay, chỉ phóng to ảnh nhỏ
-      const scale = img.width < 1200 ? Math.min(2.5, 1800 / Math.max(img.width, 1)) : 1;
-      const cv = document.createElement("canvas");
-      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
-      const ctx = cv.getContext("2d");
-      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
-      return { method: "ocr", lines: await ocrText(cv, "", onProgress) };
+      return { method: "ocr", words: await ocrWords(menuCanvas(img, img.width, img.height), 0, "", onProgress) };
     }
     return { method: "text", lines: (await file.text()).split(/\r?\n/) };
   }
