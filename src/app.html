@@ -685,7 +685,7 @@ const ASSETS = /*__ASSETS__*/;
       out.innerHTML = `<article class="job">${head("Chưa đọc được menu", `<span class="pill bad">Lỗi</span>`, esc(file.name))}<div class="job-body"><p class="err">${esc(err.message || err)}</p></div></article>`;
       return;
     }
-    const items = res.words ? SapoMenu.fromOcrWords(res.words) : SapoMenu.parseMenu(res.lines);
+    const items = res.words ? SapoMenu.fromOcrWords(res.words, { headWords: res.headWords }) : SapoMenu.parseMenu(res.lines);
     // Đưa kết quả vào ô dán (danh mục viết HOA) để người dùng sửa rồi bấm Đọc menu lại nếu cần
     let last = null;
     text.value = items.map((it) => {

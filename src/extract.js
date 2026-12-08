@@ -563,14 +563,22 @@
     return (data.words || []).map((w) => ({ text: w.text, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0 + yOffset, y1: w.bbox.y1 + yOffset, conf: Math.round(w.confidence) }));
   }
 
-  // Menu nhiều màu: chuyển xám, kéo giãn tương phản, chữ đậm thành đen, nền màu nhạt thành trắng
-  function menuCanvas(img, w, h) {
+  // Ảnh menu phóng to nếu nhỏ (chữ quá nhỏ máy đọc sai)
+  function scaledCanvas(img, w, h) {
     const scale = w < 1400 ? Math.min(2.5, 1900 / Math.max(w, 1)) : 1;
     const cv = document.createElement("canvas");
     cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
     const ctx = cv.getContext("2d", { willReadFrequently: true });
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    return cv;
+  }
+  const cloneCanvas = (src) => { const cv = document.createElement("canvas"); cv.width = src.width; cv.height = src.height; cv.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0); return cv; };
+
+  // Menu nhiều màu: chuyển xám, kéo giãn tương phản, chữ đậm thành đen, nền màu nhạt thành trắng
+  function menuCanvas(src) {
+    const cv = cloneCanvas(src);
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
     const d = ctx.getImageData(0, 0, cv.width, cv.height), p = d.data;
     const hist = new Uint32Array(256), g = new Uint8Array(p.length / 4);
     for (let i = 0, j = 0; i < p.length; i += 4, j++) { g[j] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); hist[g[j]]++; }
@@ -618,7 +626,7 @@
         const raw = document.createElement("canvas");
         raw.width = vp.width; raw.height = vp.height;
         await page.render({ canvasContext: raw.getContext("2d"), viewport: vp }).promise;
-        const cv = menuCanvas(raw, raw.width, raw.height);
+        const cv = menuCanvas(scaledCanvas(raw, raw.width, raw.height));
         words.push(...(await ocrWords(cv, offset, `Trang ${p}/${pdf.numPages}`, onProgress)));
         offset += cv.height + 60;
       }
@@ -627,7 +635,17 @@
     if (isImage(file)) {
       onProgress && onProgress("Đang mở ảnh…");
       const img = await loadImage(file);
-      return { method: "ocr", words: await ocrWords(menuCanvas(img, img.width, img.height), 0, "", onProgress) };
+      const base = scaledCanvas(img, img.width, img.height);
+      const words = await ocrWords(menuCanvas(base), 0, "Lượt 1/2 · món", onProgress);
+      // Lượt 2: tên danh mục chữ trắng trên nhãn màu
+      let headWords = [];
+      const hc = cloneCanvas(base), hctx = hc.getContext("2d", { willReadFrequently: true });
+      const d = hctx.getImageData(0, 0, hc.width, hc.height);
+      if (root.SapoMenu && root.SapoMenu.headingMask(d.data, hc.width, hc.height)) {
+        hctx.putImageData(d, 0, 0);
+        headWords = await ocrWords(hc, 0, "Lượt 2/2 · danh mục", onProgress);
+      }
+      return { method: "ocr", words, headWords };
     }
     return { method: "text", lines: (await file.text()).split(/\r?\n/) };
   }

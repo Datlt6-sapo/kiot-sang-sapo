@@ -227,13 +227,124 @@
         x0, y: sg.y,
       });
     }
+    if (opts.headWords) headers.push(...headingsFromWords(opts.headWords));
     // Menu chia ô nhiều cột: món thuộc danh mục gần nhất phía trên, cùng cột
     for (const it of items) {
-      const hd = headers.filter((hh) => hh.y < it.y && it.y - hh.y < h * 9 && Math.abs(hh.x0 - it.x0) < W * 0.25).sort((a, b) => b.y - a.y)[0];
+      // nhãn danh mục nằm phía trên, lệch trái (hoặc gần thẳng) so với món; nhãn cùng hàng thì lấy nhãn gần món nhất
+      const cands = headers.filter((hh) => hh.y < it.y && it.y - hh.y < h * 11 && hh.x0 <= it.x0 + W * 0.12);
+      const maxY = Math.max(-Infinity, ...cands.map((c) => c.y));
+      const hd = cands.filter((c) => c.y > maxY - h * 2).sort((a, b) => b.x0 - a.x0)[0];
       if (hd) it.category = hd.name;
       delete it.x0; delete it.y;
     }
     return items;
+  }
+
+
+  // =====================================================================
+  // Tên danh mục chữ trắng trên nền màu (nhãn tròn kiểu "TRÀ SỮA" trên menu thiết kế)
+  // headingMask: giữ lại điểm ảnh trắng nằm giữa vùng màu, bỏ viền nhãn và hình vẽ -> chữ đen nền trắng
+  // data: mảng RGBA (ImageData.data), sửa tại chỗ
+  // =====================================================================
+  function headingMask(data, W, H) {
+    const N = W * H, sat = new Uint8Array(N), wht = new Uint8Array(N);
+    for (let i = 0, j = 0; j < N; i += 4, j++) {
+      const mx = Math.max(data[i], data[i + 1], data[i + 2]), mn = Math.min(data[i], data[i + 1], data[i + 2]);
+      sat[j] = mx - mn > 70 && mx > 120 ? 1 : 0;
+      wht[j] = mn > 165 && mx - mn < 60 ? 1 : 0;
+    }
+    const I = new Uint32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let r = 0; for (let x = 0; x < W; x++) { r += sat[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + r; } }
+    const R = Math.max(6, Math.round(W / 140));
+    const ink = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const j = y * W + x;
+      if (!wht[j]) continue;
+      const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R), y0 = Math.max(0, y - R), y1 = Math.min(H, y + R);
+      const sum = I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0];
+      if (sum > (x1 - x0) * (y1 - y0) * 0.35) ink[j] = 1;
+    }
+    // Bỏ mảng liên thông quá lớn (viền nhãn, hình vẽ) hoặc quá nhỏ (chấm bẩn)
+    const lab = new Uint8Array(N), stack = new Int32Array(N);
+    for (let s0 = 0; s0 < N; s0++) {
+      if (!ink[s0] || lab[s0]) continue;
+      let top = 0, minx = W, maxx = 0, miny = H, maxy = 0, n = 0;
+      const pix = [];
+      stack[top++] = s0; lab[s0] = 1;
+      while (top) {
+        const q = stack[--top]; pix.push(q); n++;
+        const x = q % W, y = (q / W) | 0;
+        if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (x > 0 && ink[q - 1] && !lab[q - 1]) { lab[q - 1] = 1; stack[top++] = q - 1; }
+        if (x < W - 1 && ink[q + 1] && !lab[q + 1]) { lab[q + 1] = 1; stack[top++] = q + 1; }
+        if (y > 0 && ink[q - W] && !lab[q - W]) { lab[q - W] = 1; stack[top++] = q - W; }
+        if (y < H - 1 && ink[q + W] && !lab[q + W]) { lab[q + W] = 1; stack[top++] = q + W; }
+      }
+      if (maxx - minx + 1 > W * 0.07 || maxy - miny + 1 > H * 0.045 || n < 25) for (const q of pix) ink[q] = 0;
+    }
+    // Làm dày nét 1 điểm ảnh rồi ghi ra ảnh
+    for (let y = 0, j = 0; y < H; y++) for (let x = 0; x < W; x++, j++) {
+      const on = ink[j] || (x > 0 && ink[j - 1]) || (x < W - 1 && ink[j + 1]) || (y > 0 && ink[j - W]) || (y < H - 1 && ink[j + W]);
+      const v = on ? 0 : 255;
+      data[j * 4] = data[j * 4 + 1] = data[j * 4 + 2] = v; data[j * 4 + 3] = 255;
+    }
+    return ink.some((v) => v);
+  }
+
+  // Danh mục hay gặp trên menu quán: chữ đọc từ nhãn thường lỗi vài ký tự nên so gần đúng với danh sách này
+  const CATEGORIES = ["Trà sữa", "Trà trái cây", "Trà chanh", "Trà nóng", "Cà phê", "Nước ép", "Sinh tố", "Soda", "Sữa chua", "Đồ ăn vặt", "Ăn vặt", "Mì cay", "Đá xay", "Kem", "Nước ngọt", "Giải khát", "Đồ uống", "Topping", "Món thêm", "Matcha", "Cacao", "Bánh ngọt", "Bánh mì", "Món chính", "Cơm", "Bún", "Phở", "Lẩu", "Nướng", "Món nướng", "Khai vị", "Tráng miệng", "Bia", "Rượu", "Combo", "Ăn sáng", "Điểm tâm", "Món gà", "Hải sản", "Cháo", "Chè", "Sữa tươi", "Yaourt", "Nước giải khát", "Thức uống", "Trà sữa nướng", "Trà ô long", "Đồ chiên", "Gà rán", "Ăn nhẹ"];
+  const fold = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "D").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  function editDist(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  // Cụm chữ đọc được -> danh mục chuẩn, hoặc null nếu không chắc
+  const sim = (a, b) => 1 - editDist(a, b) / Math.max(a.length, b.length);
+  function matchCategory(text, conf) {
+    conf = conf == null ? 100 : conf;
+    const toks = fold(text).split(" ").filter((t) => t.length >= 2);
+    if (!toks.length) return null;
+    const scored = CATEGORIES.map((c) => {
+      const ct = fold(c).split(" ");
+      // mỗi chữ của danh mục lấy chữ đọc được giống nhất
+      const per = ct.map((x) => Math.max(0, ...toks.map((t) => sim(t, x))));
+      return { c, score: per.reduce((x, y) => x + y, 0) / ct.length - Math.max(0, toks.length - ct.length) * 0.15 };
+    }).sort((a, b) => b.score - a.score);
+    // Phải có ít nhất 1 chữ đọc gần đúng hẳn (>= 3 ký tự), tránh "là" -> Lẩu
+    const solid = (c) => fold(c).split(" ").some((x) => x.length >= 3 && toks.some((t) => t.length >= 3 && sim(t, x) >= 0.75));
+    const ok = scored.filter((x) => solid(x.c));
+    let [a, b] = ok;
+    // "Ăn vặt" nằm trong "Đồ ăn vặt": điểm sát nhau thì lấy tên dài hơn
+    if (b && fold(b.c).includes(fold(a.c)) && b.score >= 0.6 && a.score - b.score < 0.1) { [a, b] = [b, ok[2]]; }
+    if (a && a.score >= 0.6 && (!b || a.score - b.score >= 0.1 || fold(a.c).includes(fold(b.c))) && solid(a.c)) return a.c;
+    // Chỉ đọc được 1 chữ riêng có của một danh mục ("CHUA" -> Sữa chua, "ÉP" -> Nước ép)
+    const owners = {};
+    for (const c of CATEGORIES) for (const x of fold(c).split(" ")) (owners[x] = owners[x] || []).push(c);
+    for (const t of toks) for (const x in owners) {
+      if (owners[x].length === 1 && ((t === x && (x.length >= 3 || conf >= 90)) || (x.length >= 3 && sim(t, x) >= 0.75))) return owners[x][0];
+    }
+    return null;
+  }
+
+  // Chữ đọc từ ảnh nhãn -> [{name, x0, y}]: gom chữ cùng dòng, sát nhau thành cụm rồi so danh sách
+  function headingsFromWords(words) {
+    const ws = words.filter((w) => /\p{L}{2}/u.test(w.text || "") && w.conf >= 40).sort((a, b) => a.x0 - b.x0);
+    const groups = [];
+    for (const w of ws) {
+      const hgt = w.y1 - w.y0;
+      const g = groups.find((g) => Math.abs((g.y0 + g.y1) / 2 - (w.y0 + w.y1) / 2) < hgt * 0.7 && w.x0 - g.x1 < hgt * 2.2 && w.x0 >= g.x1 - hgt * 0.5);
+      if (g) { g.words.push(w); g.x1 = Math.max(g.x1, w.x1); g.y0 = Math.min(g.y0, w.y0); g.y1 = Math.max(g.y1, w.y1); }
+      else groups.push({ words: [w], x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1 });
+    }
+    const out = [];
+    for (const g of groups) {
+      const name = matchCategory(g.words.map((w) => w.text).join(" "), Math.min(...g.words.map((w) => w.conf)));
+      if (name) out.push({ name, x0: g.x0, y: (g.y0 + g.y1) / 2 });
+    }
+    return out;
   }
 
   async function toXlsx(ExcelJS, items) {
@@ -253,7 +364,7 @@
     return { buffer: await wb.xlsx.writeBuffer(), rows: rows.length, issues };
   }
 
-  const api = { COLUMNS, DEFAULT_SIZE, parseMenu, fromOcrWords, parsePrices, splitLine, buildRows, toXlsx, toNumber };
+  const api = { COLUMNS, DEFAULT_SIZE, parseMenu, fromOcrWords, headingMask, headingsFromWords, matchCategory, parsePrices, splitLine, buildRows, toXlsx, toNumber };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SapoMenu = api;
 })(typeof window !== "undefined" ? window : globalThis);
