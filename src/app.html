@@ -133,10 +133,18 @@ th{position:sticky;top:0;background:var(--surface);font-weight:600;color:var(--m
 .steps{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px;color:var(--muted)}
 .steps b{color:var(--ink);font-weight:600}
 footer{font-size:13px;color:var(--muted)}
-.tabs{margin-top:6px}
-.tabs button{padding:9px 18px;font-size:14.5px}
-.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:620px}
+.tabs button{position:relative;display:grid;gap:2px;text-align:left;font:inherit;padding:12px 16px 12px 44px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;transition:border-color .15s,background .15s}
+.tabs button::before{content:"";position:absolute;left:16px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;border:2px solid var(--line);box-sizing:border-box}
+.tabs button .t{font-weight:600;font-size:15px;color:var(--ink)}
+.tabs button .s{font-size:12.5px}
+.tabs button:hover{border-color:var(--accent)}
+.tabs button[aria-selected="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.tabs button[aria-selected="true"] .t{color:var(--accent)}
+.tabs button[aria-selected="true"] .s{color:var(--ink)}
+.tabs button[aria-selected="true"]::before{border:5px solid var(--accent);background:var(--surface)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:520px){.tabs{grid-template-columns:1fr}}
 .panel{display:grid;gap:28px}
 .panel[hidden]{display:none}
 .lead{margin:0;max-width:66ch;color:var(--muted)}
@@ -169,9 +177,9 @@ footer{font-size:13px;color:var(--muted)}
     <div class="route"><span class="chip">KiotViet · Excel · PDF · ảnh</span><span aria-hidden="true">→</span><span class="chip to">Sapo</span></div>
     <h1>Kiot sang Sapo</h1>
     <p>Chuyển dữ liệu cửa hàng sang đúng file mẫu nhập của Sapo. Chọn loại cửa hàng bên dưới. Dữ liệu chỉ xử lý trên máy bạn, không gửi đi đâu.</p>
-    <div class="seg tabs" role="tablist" aria-label="Loại cửa hàng">
-      <button type="button" role="tab" id="tab-retail" aria-controls="panel-retail" aria-selected="true">Bán lẻ</button>
-      <button type="button" role="tab" id="tab-fnb" aria-controls="panel-fnb" aria-selected="false">FnB · Nhà hàng, quán</button>
+    <div class="tabs" role="tablist" aria-label="Loại cửa hàng">
+      <button type="button" role="tab" id="tab-retail" aria-controls="panel-retail" aria-selected="true"><span class="t">Bán lẻ</span><span class="s">Sản phẩm, khách hàng, công nợ</span></button>
+      <button type="button" role="tab" id="tab-fnb" aria-controls="panel-fnb" aria-selected="false"><span class="t">FnB · Nhà hàng, quán</span><span class="s">Menu món, giá theo size</span></button>
     </div>
   </header>
 
